@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<response><header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header>
+<body><items>
+<item><aptNm>테스트아파트</aptNm><buildYear>2010</buildYear><contractTerm>26.11~28.11</contractTerm><contractType>신규</contractType><dealDay>3</dealDay><dealMonth>11</dealMonth><dealYear>2026</dealYear><deposit>50,000</deposit><excluUseAr>84.97</excluUseAr><floor>7</floor><jibun>12</jibun><monthlyRent>0</monthlyRent><preDeposit></preDeposit><preMonthlyRent></preMonthlyRent><sggCd>11110</sggCd><umdNm>숭인동</umdNm><useRRRight></useRRRight></item>
+<item><aptNm>테스트아파트</aptNm><buildYear>2010</buildYear><contractType>갱신</contractType><dealDay>3</dealDay><dealMonth>11</dealMonth><dealYear>2026</dealYear><deposit>40,000</deposit><excluUseAr>84.97</excluUseAr><floor>9</floor><jibun>12</jibun><monthlyRent>0</monthlyRent><preDeposit>38,100</preDeposit><sggCd>11110</sggCd><umdNm>숭인동</umdNm><useRRRight>사용</useRRRight></item>
+<item><aptNm>테스트아파트</aptNm><dealDay>5</dealDay><dealMonth>11</dealMonth><dealYear>2026</dealYear><deposit>10,000</deposit><excluUseAr>59.9</excluUseAr><floor>3</floor><jibun>12</jibun><monthlyRent>120</monthlyRent><sggCd>11110</sggCd><umdNm>숭인동</umdNm></item>
+</items><numOfRows>1000</numOfRows><pageNo>1</pageNo><totalCount>3</totalCount></body></response>
