@@ -37,6 +37,7 @@ jobs:
       - name: Collect & build report
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          PYTHONUNBUFFERED: "1"   # 로그를 실시간으로 보이게
         run: python run_daily.py
 
       - name: Save DB
