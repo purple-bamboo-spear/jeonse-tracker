@@ -149,7 +149,8 @@ def main() -> None:
     name = "demo.html" if args.demo else f"jeonse_{as_of}.html"
     path = os.path.join(args.out, name)
     report.render(path, as_of, win, summary, series, news, regions, limit, demo=args.demo,
-                  generated=datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"))
+                  generated=datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"),
+                  backfill=bool(args.backfill))
     if not args.demo:
         shutil.copyfile(path, os.path.join(args.out, "latest.html"))
     print(text_summary(summary, as_of, win))

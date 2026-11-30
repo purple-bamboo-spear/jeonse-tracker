@@ -75,7 +75,7 @@ document.getElementById('tiles').innerHTML=[
  ['전세 거래 (최근 '+D.window+'일)',fmt(all.n)+'건',`직전 ${D.window}일 ${fmt(all.n_prev)}건`],
  ['갱신계약 비중',all.renewal_share_pct==null?'–':fmt(all.renewal_share_pct,1)+'%',`갱신요구권 사용 ${all.rr_right_share_pct==null?'–':fmt(all.rr_right_share_pct,1)+'%'}`],
  ['전세가율',all.jeonse_ratio_pct==null?'–':fmt(all.jeonse_ratio_pct,1)+'%',`비교 ${fmt(all.jeonse_ratio_pairs)}쌍 · 최근 180일`],
- ['오늘 새로 잡힌 신고',fmt(all.new_reports_today)+'건','전세 계약 기준'],
+ D.backfill?['오늘 새로 잡힌 신고','–','첫 수집일이라 내일부터 집계']:['오늘 새로 잡힌 신고',fmt(all.new_reports_today)+'건','어제 이후 처음 들어온 전세 신고'],
 ].map(([k,v,d])=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
 
 // 지역 표 (헤더 클릭 정렬)
@@ -84,7 +84,7 @@ const cols=[['name','지역',r=>r.name],['median_pyeong_new','평당 중위가',
  ['n','거래 '+D.window+'일',r=>fmt(r.n)],['n_prev','직전',r=>fmt(r.n_prev)],
  ['renewal_share_pct','갱신 비중',r=>r.renewal_share_pct==null?'–':fmt(r.renewal_share_pct,1)+'%'],
  ['jeonse_ratio_pct','전세가율',r=>r.jeonse_ratio_pct==null?'–':fmt(r.jeonse_ratio_pct,1)+'%'],
- ['new_reports_today','오늘 신고',r=>fmt(r.new_reports_today)]];
+ ['new_reports_today','오늘 신고',r=>D.backfill?'–':fmt(r.new_reports_today)]];
 let sortKey='matched_change_pct',asc=false;
 function drawTable(){
  const t=document.getElementById('tbl');
@@ -122,6 +122,7 @@ s1.onchange=drawCharts;drawCharts();
 
 function drawNew(){
  const code=s2.value;const rows=D.new_reports.filter(r=>code==='ALL'||r.sgg_cd===code);
+ if(D.backfill){document.getElementById('nr').textContent='';document.querySelector('#tbl2 tbody').innerHTML='<tr><td class="l" colspan="9">오늘은 첫 수집(과거 자료 일괄 적재)이라 비교할 전날 자료가 없습니다. 내일 실행부터 새로 들어온 신고가 표시됩니다.</td></tr>';return}
  document.getElementById('nr').textContent=`${rows.length}건`+(D.new_reports.length>=D.new_limit?' (상위 '+D.new_limit+'건만 표시)':'');
  document.querySelector('#tbl2 tbody').innerHTML=rows.map(r=>`<tr><td class="l">${r.contract_date}</td><td class="l">${D.names[r.sgg_cd]||r.sgg_cd} ${r.umd}</td>
  <td class="l">${r.apt}</td><td>${fmt(r.area,1)}</td><td>${r.floor??''}</td><td>${fmt(r.deposit)}</td><td>${fmt(r.deposit/r.area*3.305785)}</td>
@@ -133,9 +134,10 @@ s2.onchange=drawNew;drawNew();
 
 def render(path: str, as_of: date, window: int, summary: list[dict], series: dict,
            new_reports: list[dict], names: dict[str, str], new_limit: int, demo: bool = False,
-           generated: str = "") -> None:
+           generated: str = "", backfill: bool = False) -> None:
     data = {"window": window, "summary": summary, "series": series, "new_reports": new_reports,
-            "names": names, "new_limit": new_limit, "min_week_n": 5}
+            "names": names, "new_limit": new_limit, "min_week_n": 5,
+            "backfill": backfill}
     html = (TEMPLATE.replace("__ASOF__", as_of.isoformat()).replace("__GEN__", generated).replace("__WIN__", str(window))
             .replace("__DEMO__", '<div class="demo">⚠️ 데모 데이터로 만든 화면입니다. 실제 시세가 아닙니다.</div>' if demo else "")
             .replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/")))
