@@ -184,3 +184,114 @@ def new_reports(con: sqlite3.Connection, as_of: date, limit: int = 300) -> list[
         """SELECT * FROM rent WHERE first_seen=? AND removed=0 AND monthly_rent=0 AND deposit>0
            ORDER BY contract_date DESC, deposit DESC LIMIT ?""", (as_of.isoformat(), limit)).fetchall()
     return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------------------
+# 월별 동일단지 전세지수 (체인 방식)
+# ---------------------------------------------------------------------------
+def _ym(s: str) -> str:
+    return s[:7]
+
+
+def monthly_index(con: sqlite3.Connection, regions: dict[str, str], as_of: date,
+                  months: int = 13, min_pairs: int = 10) -> dict[str, list[dict]]:
+    """지역별 월간 동일단지 전세지수. 첫 달 = 100.
+
+    이번 달과 '직전 유효 달'에 모두 신규 전세 거래가 있는 단지·평형끼리 중위 보증금 비율을 구하고,
+    그 절사 기하평균을 지수에 곱해 나간다. 비교 쌍이 min_pairs 미만인 달은 비워 두고
+    다음 달을 그 이전 유효 달과 비교한다(지수 끊김 방지).
+    """
+    first_month = (as_of.replace(day=1) - timedelta(days=31 * (months - 1))).replace(day=1)
+    rows = [r for r in load_jeonse(con, first_month.isoformat())
+            if is_new(r) and _d(r["contract_date"]) <= as_of]
+    buckets: dict[str, dict[str, dict[tuple, list[int]]]] = defaultdict(
+        lambda: defaultdict(lambda: defaultdict(list)))
+    for r in rows:
+        m, k = _ym(r["contract_date"]), group_key(r)
+        buckets[r["sgg_cd"]][m][k].append(r["deposit"])
+        buckets["ALL"][m][k].append(r["deposit"])
+    all_months = sorted({_ym(r["contract_date"]) for r in rows})
+    out: dict[str, list[dict]] = {}
+    for code in ["ALL", *regions]:
+        b = buckets.get(code, {})
+        series, idx, last = [], None, None
+        for m in all_months:
+            if m not in b:
+                series.append({"month": m, "index": None, "pairs": 0, "change": None})
+                continue
+            if last is None:
+                idx, last = 100.0, m
+                series.append({"month": m, "index": 100.0, "pairs": None, "change": None})
+                continue
+            common = b[m].keys() & b[last].keys()
+            if len(common) < min_pairs:
+                series.append({"month": m, "index": None, "pairs": len(common), "change": None})
+                continue
+            ratio = trimmed_geomean([median(b[m][k]) / median(b[last][k]) for k in common])
+            idx *= ratio
+            series.append({"month": m, "index": round(idx, 2), "pairs": len(common),
+                           "change": round((ratio - 1) * 100, 2)})
+            last = m
+        out[code] = series
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 갱신계약 인상률
+# ---------------------------------------------------------------------------
+RENEWAL_BUCKETS = ["down", "flat", "small", "cap", "over"]   # 인하/동결/4.5%미만/5%상한/5%초과
+
+
+def _renewal_bucket(rate: float) -> str:
+    if rate < -0.0005:
+        return "down"
+    if rate < 0.0005:
+        return "flat"
+    if rate < 0.045:
+        return "small"
+    if rate <= 0.0505:   # 5% 상한에 맞춘 계약 (만원 단위 반올림 여유)
+        return "cap"
+    return "over"
+
+
+def renewal_stats(con: sqlite3.Connection, regions: dict[str, str], as_of: date,
+                  months: int = 13, min_pairs: int = 10) -> dict[str, list[dict]]:
+    """지역·월별 갱신계약 인상률 분포와, 같은 단지·평형의 신규 대비 갱신 가격 격차."""
+    first_month = (as_of.replace(day=1) - timedelta(days=31 * (months - 1))).replace(day=1)
+    rows = [r for r in load_jeonse(con, first_month.isoformat()) if _d(r["contract_date"]) <= as_of]
+    dist = defaultdict(lambda: defaultdict(lambda: {b: 0 for b in RENEWAL_BUCKETS}))
+    rates = defaultdict(lambda: defaultdict(list))
+    new_g = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    ren_g = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    for r in rows:
+        m, k = _ym(r["contract_date"]), group_key(r)
+        for code in (r["sgg_cd"], "ALL"):
+            if is_new(r):
+                new_g[code][m][k].append(r["deposit"])
+            elif is_renewal(r):
+                ren_g[code][m][k].append(r["deposit"])
+                pre, pre_rent = r["pre_deposit"], r["pre_monthly_rent"] or 0
+                if pre and pre > 0 and pre_rent == 0:   # 전세→전세 갱신만
+                    rate = r["deposit"] / pre - 1
+                    dist[code][m][_renewal_bucket(rate)] += 1
+                    rates[code][m].append(rate)
+    all_months = sorted({_ym(r["contract_date"]) for r in rows})
+    out = {}
+    for code in ["ALL", *regions]:
+        series = []
+        for m in all_months:
+            d = dist[code][m]
+            n = sum(d.values())
+            common = new_g[code][m].keys() & ren_g[code][m].keys()
+            gap = None
+            if len(common) >= min_pairs:
+                gap = round((trimmed_geomean([median(new_g[code][m][k]) / median(ren_g[code][m][k])
+                                              for k in common]) - 1) * 100, 2)
+            series.append({
+                "month": m, "n": n,
+                "share": {b: (round(d[b] / n * 100, 1) if n else None) for b in RENEWAL_BUCKETS},
+                "median_rate": round(median(rates[code][m]) * 100, 2) if rates[code][m] else None,
+                "gap": gap, "gap_pairs": len(common),
+            })
+        out[code] = series
+    return out

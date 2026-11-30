@@ -150,7 +150,9 @@ def main() -> None:
     path = os.path.join(args.out, name)
     report.render(path, as_of, win, summary, series, news, regions, limit, demo=args.demo,
                   generated=datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"),
-                  backfill=bool(args.backfill))
+                  backfill=bool(args.backfill),
+                  index=analyze.monthly_index(con, regions, as_of, min_pairs=min_pairs),
+                  renewal=analyze.renewal_stats(con, regions, as_of, min_pairs=min_pairs))
     if not args.demo:
         shutil.copyfile(path, os.path.join(args.out, "latest.html"))
     print(text_summary(summary, as_of, win))
